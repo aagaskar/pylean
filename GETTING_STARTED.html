@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyLean for Python programmers</title>
+<style>
+  :root { color-scheme: light; --ink: #172233; --muted: #435364; --line: #d7e0e7; --accent: #195b60; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3f6f8; color: var(--ink); font: 16px/1.65 system-ui, sans-serif; }
+  main { max-width: 56rem; margin: 0 auto; padding: clamp(1rem, 4vw, 3.5rem); background: white; min-height: 100vh; }
+  h1, h2 { line-height: 1.18; letter-spacing: -.025em; }
+  h1 { font-size: clamp(2rem, 5vw, 3.25rem); margin: 0 0 .9rem; }
+  h2 { font-size: clamp(1.4rem, 3vw, 1.85rem); margin: 2.6rem 0 .8rem; scroll-margin-top: 1rem; }
+  h1 + p { font-size: 1.1rem; color: var(--muted); }
+  a { color: var(--accent); text-underline-offset: .17em; }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  nav { margin: 1.6rem 0; padding: .85rem 1.2rem; background: #eef6f5; border: 1px solid #d1e4e2; border-radius: .5rem; }
+  nav ul { margin: .3rem 0 0; padding-left: 1.25rem; }
+  code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .9em; }
+  :not(pre) > code { background: #edf2f5; border-radius: .2rem; padding: .09em .25em; overflow-wrap: anywhere; }
+  pre { overflow-x: auto; background: #182638; color: #ecf3f9; padding: .9rem 1.1rem; border-radius: .5rem; line-height: 1.55; }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  th, td { border: 1px solid var(--line); padding: .55rem .7rem; text-align: left; vertical-align: top; }
+  th { background: #edf2f5; }
+  td:first-child { width: 43%; }
+  @media print { body, main { background: white; } main { padding: 0; } pre { background: #eef1f4; color: #172233; white-space: pre-wrap; } }
+</style>
+</head>
+<body>
+<main>
+<h1>PyLean for Python programmers</h1>
+<p>A Python annotation like <code>list[int]</code> tells a type checker what the elements of a list are. Suppose a function takes an integer <code>n</code> and promises to return exactly <code>n</code> elements. Can the checker catch a function that accidentally returns <code>n + 1</code>? That promise is our starting point for dependent types and formal verification.</p>
+<p>PyLean is a Python-shaped language for writing definitions and mathematical claims. It rewrites them in Lean so the Lean compiler can verify that definitions meet their types and proofs establish their claims. In formal verification, you state a property precisely and use a checker to validate the proof. You can follow this guide with basic Python and no Lean experience.</p>
+<nav aria-label="Contents"><strong>Contents</strong><ul>
+<li><a href="#what-can-a-type-checker-guarantee">What can a type checker guarantee?</a></li>
+<li><a href="#make-the-length-part-of-the-type">Make the length part of the type</a></li>
+<li><a href="#read-a-proof-as-a-return-value">Read a proof as a return value</a></li>
+<li><a href="#why-types-have-levels">Why types have levels</a></li>
+<li><a href="#what-pylean-adds-to-python-syntax">What PyLean adds to Python syntax</a></li>
+<li><a href="#run-the-examples">Run the examples</a></li>
+</ul></nav>
+<h2 id="what-can-a-type-checker-guarantee">What can a type checker guarantee?</h2>
+<p>Consider a Python function that makes room for <code>n</code> measurements. It has an off-by-one bug.</p>
+<pre><code class="language-python">def zeros(n: int) -&gt; list[int]:
+    return [0] * (n + 1)
+</code></pre>
+<p>The annotation helps catch a result like a list of strings. Here the function returns a list of integers, so it satisfies the annotated return type even with the bug. A test such as <code>assert len(zeros(3)) == 3</code> catches it for that input. A runtime check could also enforce the condition on each call.</p>
+<p>Python's typing system can express some facts about values. A fixed-length tuple type can describe exactly three integers, and <code>Literal</code> and overloads can describe cases for particular inputs. Standard Python annotations lack a general way to let the ordinary parameter <code>n</code> determine the result's type and have the checker efficiently verify the relationship for every <code>n</code>. That is the job of a dependent type. <a href="https://typing.python.org/en/latest/spec/literal.html">Python typing specification on literal types</a></p>
+<h2 id="make-the-length-part-of-the-type">Make the length part of the type</h2>
+<p>In PyLean, <code>Vec[int, 3]</code> means an integer array of length three. Replace the literal <code>3</code> with the parameter <code>n</code>, and <code>Vec[int, n]</code> becomes a family of result types indexed by the input value. A <strong>dependent type</strong> is a type that can refer to a value this way.</p>
+<p>Follow the <a href="README.md#install">installation steps</a>, save this as <code>zeros.pyl</code> in the project folder, and run <code>pylean check zeros.pyl</code>.</p>
+<pre><code class="language-pylean">from lean.Array import replicate, size_replicate
+from lean.Subtype import mk
+
+type Vec[T: Type, n: Nat] = {v: Array[T] | len(v) == n}
+
+def zeros(n: Nat) -&gt; Vec[int, n]:
+    return mk(replicate(n, 0), size_replicate())
+</code></pre>
+<ul>
+<li><code>Nat</code> is the type of natural numbers, starting at zero. <code>int</code> is the type of all integers.</li>
+<li><code>Vec[T: Type, n: Nat]</code> takes an element type <code>T</code> and a length <code>n</code>. The braces describe an array <code>v</code> paired with evidence that <code>len(v) == n</code>.</li>
+<li><code>replicate(n, 0)</code> builds the array. <code>size_replicate()</code> supplies a library proof that its length is <code>n</code>.</li>
+<li><code>mk</code> is short for the imported constructor <code>Subtype.mk</code>. A constructor makes a value of a particular type. Here its first argument is the array and its second argument is the proof that the array meets the length requirement. Together they form a value of type <code>Vec[int, n]</code>.</li>
+</ul>
+<p>Now change <code>replicate(n, 0)</code> to <code>replicate(n + 1, 0)</code> and run the checker again. It rejects the definition because the array and its proof describe length <code>n + 1</code>, while the signature demands length <code>n</code>. The original check covers every natural number <code>n</code> without running the function on sample inputs. The type specifies length. An array filled with ones would meet that same length requirement, so zero-filled contents would need an additional claim if you wanted the checker to guarantee them too.</p>
+<h2 id="read-a-proof-as-a-return-value">Read a proof as a return value</h2>
+<p>A <strong>proposition</strong> is a claim, such as “the array has length <code>n)” or “addition gives the same result in either order.” A **proof** is evidence for a particular proposition. In PyLean, </code>Proof[P]<code>is the type of evidence for the claim</code>P`.</p>
+<pre><code class="language-pylean">from lean.Nat import add_comm
+
+def addition_commutes(a: Nat, b: Nat) -&gt; Proof[a + b == b + a]:
+    return add_comm(a, b)
+</code></pre>
+<p>For any inputs <code>a</code> and <code>b</code>, the function must return evidence for the equality written in its signature. The library theorem <code>add_comm</code> supplies that evidence. In Python, the comparison expression <code>a + b == b + a</code> would compute a Boolean from concrete inputs. In PyLean, it describes the claim to be proved.</p>
+<p>You can pass evidence into a function too. <code>Prop</code> is the type of propositions, so <code>P: Prop</code> names a claim and <code>p: Proof[P]</code> names evidence for that claim.</p>
+<pre><code class="language-pylean">def reuse_proof[P: Prop](p: Proof[P]) -&gt; Proof[P]:
+    return p
+</code></pre>
+<p>A <strong>tactic</strong> asks Lean to build a proof. For example, <code>rfl()</code> works when both sides of an equality are the same after Lean evaluates reducible expressions. Lean checks the proof the tactic produces.</p>
+<pre><code class="language-pylean">def same_number(n: Nat) -&gt; Proof[n == n]:
+    return by rfl()
+</code></pre>
+<p>Read <code>forall(x: Nat, P)</code> as “<code>P</code> holds for every natural number <code>x).” A proof of that claim can be used like a function that supplies evidence for any given </code>x<code>. Read </code>exists(x: Nat, P)<code> as “</code>P<code>holds for some natural number</code>x).” To prove existence directly, give a value and evidence that it satisfies the claim. The value is called a <strong>witness</strong>.</p>
+<pre><code class="language-pylean">from lean.Exists import intro
+
+def all_reflexive() -&gt; Proof[forall(x: Nat, x == x)]:
+    return same_number
+
+def zero_exists() -&gt; Proof[exists(x: Nat, x == 0)]:
+    return intro(0, same_number(0))
+</code></pre>
+<p>To run this last example, save it with the <code>same_number</code> definition above it and put the import at the top of the file.</p>
+<h2 id="why-types-have-levels">Why types have levels</h2>
+<p>The number <code>3</code> has type <code>Nat</code>. What is the type of <code>Nat</code> itself? In Lean, it is <code>Type[0]</code>, usually written <code>Type</code>. And <code>Type[0]</code> has type <code>Type[1]</code>. These levels are called <strong>universes</strong>. The hierarchy lets a program take types as inputs while keeping each level distinct from the type that classifies it.</p>
+<p>In <code>Vec[T: Type, n: Nat]</code>, the two annotations say what you may pass in. <code>T</code> is a type at level zero, such as <code>int</code>, and <code>n</code> is a natural number. For a function that should work at any level, name the level with <code>u: universe</code> and write <code>Type[u]</code>.</p>
+<pre><code class="language-pylean">u: universe
+
+def identity[T: Type[u]](x: T) -&gt; T:
+    return x
+</code></pre>
+<p>Call <code>identity(3)</code> and Lean can infer <code>T</code> from the argument and <code>u</code> from its type. You may also see <code>Sort[u]</code>, which uses a numbering scheme that includes propositions. <code>Sort[0]</code> is <code>Prop</code>, <code>Sort[1]</code> is <code>Type[0]</code>, and <code>Sort[2]</code> is <code>Type[1]</code>.</p>
+<h2 id="what-pylean-adds-to-python-syntax">What PyLean adds to Python syntax</h2>
+<p>A <code>.pyl</code> file borrows Python's indentation, annotated parameters, and calls such as <code>f(x)</code>. Each function declares its parameter and result types and has a single <code>return</code> statement. These are the extensions used in this guide and the project examples.</p>
+<table>
+<thead>
+<tr>
+  <th>Syntax</th>
+  <th>How to read it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>type Whole = Nat</code></td>
+  <td>Give a type another name.</td>
+</tr>
+<tr>
+  <td><code>{n: int \| n &gt; 0}</code></td>
+  <td>A refinement type containing an integer and evidence that it is positive.</td>
+</tr>
+<tr>
+  <td><code>Vec[int, n]</code></td>
+  <td>Apply a type constructor to an element type and a length.</td>
+</tr>
+<tr>
+  <td><code>(n: Nat) -&gt; Vec[int, n]</code></td>
+  <td>A function type whose result may refer to its input.</td>
+</tr>
+<tr>
+  <td><code>def identity[T: Type](x: T) -&gt; T</code></td>
+  <td>Declare a type parameter that the checker can infer from the argument.</td>
+</tr>
+<tr>
+  <td><code>Proof[P]</code></td>
+  <td>Evidence for proposition <code>P</code>, in a parameter or return annotation.</td>
+</tr>
+<tr>
+  <td><code>forall(x: T, P)</code> and <code>exists(x: T, P)</code></td>
+  <td>Bind <code>x</code> in a claim about every value or some value of type <code>T</code>.</td>
+</tr>
+<tr>
+  <td><code>return by rfl()</code></td>
+  <td>Ask a tactic to construct evidence for the return type.</td>
+</tr>
+<tr>
+  <td><code>u: universe</code>, <code>Type[u]</code>, <code>Sort[u]</code></td>
+  <td>Name and use a level in the type hierarchy.</td>
+</tr>
+<tr>
+  <td><code>import lean.Mathlib</code> and <code>from lean.Nat import add_comm</code></td>
+  <td>Load a library module and bring a named declaration into scope, respectively.</td>
+</tr>
+</tbody>
+</table>
+<p>Comparisons form propositions, and <code>and</code>, <code>or</code>, and <code>not</code> combine claims. For example, <code>n &gt;= 0 and n &lt; 10</code> says both bounds hold. In type expressions, brackets such as <code>Vec[int, n]</code> supply arguments to a type constructor.</p>
+<h2 id="run-the-examples">Run the examples</h2>
+<pre><code class="language-sh">pylean check examples/types.pyl
+pylean check examples/proofs.pyl
+</code></pre>
+<p>A successful check exits with status zero. A failure points to the source and reports the type mismatch or unproved claim. To see what PyLean sends to Lean, run <code>pylean transpile examples/types.pyl</code>.</p>
+<p>Try the <a href="examples/mathlib_roundtrip.pyl">Mathlib translation examples</a> for more involved definitions and proofs, or look up syntax in the <a href="LANGUAGE.md">language reference</a>.</p>
+</main>
+</body>
+</html>

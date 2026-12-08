@@ -1,0 +1,9 @@
+import lean.Mathlib
+from lean.Nat import add_comm
+from lean.Real import sqrt, sqrt_nonneg
+
+def addition_commutes(a: Nat, b: Nat) -> Proof[a + b == b + a]:
+    return add_comm(a, b)
+
+def square_root_is_nonnegative(x: Real) -> Proof[sqrt(x) >= 0]:
+    return sqrt_nonneg(x)

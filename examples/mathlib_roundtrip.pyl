@@ -1,0 +1,39 @@
+import lean.Mathlib.Logic.Function.Basic
+import lean.Mathlib.Algebra.Group.Even
+import lean.Mathlib.Algebra.Ring.Commute
+from lean.Exists import intro
+from lean.tactics import ring
+
+u: universe
+v: universe
+w: universe
+
+# Function.swap with a result type that depends on both arguments.
+def pylean_swap[A: Sort[u], B: Sort[v], P: (x: A) -> (y: B) -> Sort[w]](
+    f: (x: A) -> (y: B) -> P(x, y), y: B, x: A
+) -> P(x, y):
+    return f(x, y)
+
+# Expand Function.Bijective as an injectivity and a surjectivity proposition.
+def pylean_bijective[A: Sort[u], B: Sort[v]](f: (x: A) -> B) -> Prop:
+    return (
+        forall(x: A, forall(y: A, (h: Proof[f(x) == f(y)]) -> x == y))
+        and forall(y: B, exists(x: A, f(x) == y))
+    )
+
+# Function.LeftInverse.surjective, proved by supplying a preimage for each y.
+def pylean_left_inverse_surjective[A: Sort[u], B: Sort[v]](
+    f: (x: A) -> B, g: (y: B) -> A,
+    h: Proof[forall(y: B, f(g(y)) == y)], y: B
+) -> Proof[exists(x: A, f(x) == y)]:
+    return intro(g(y), h(y))
+
+# IsSquare specialized to integers.
+def pylean_int_is_square(a: int) -> Prop:
+    return exists(r: int, a == r * r)
+
+# sub_sq specialized to integers.
+def pylean_int_sub_sq(a: int, b: int) -> Proof[
+    (a - b)**2 == a**2 - 2*a*b + b**2
+]:
+    return by ring()

@@ -1,0 +1,22 @@
+from lean.tactics import omega, ring
+from lean.Exists import intro
+
+def reflexive(x: Nat) -> Proof[x == x]:
+    return by rfl()
+
+def identity_proof[P: Prop](p: Proof[P]) -> Proof[P]:
+    return p
+
+def all_reflexive() -> Proof[forall(x: Nat, x == x)]:
+    return reflexive
+
+def zero_exists() -> Proof[exists(x: Nat, x == 0)]:
+    return intro(0, reflexive(0))
+
+def different(n: Nat) -> Proof[not (n + 1 == n) and (n != n + 1 or n == 0)]:
+    return by omega()
+
+def arithmetic(a: Nat, b: Nat) -> Proof[
+    (a + b)**2 == a**2 + 2*a*b + b**2
+]:
+    return by ring()

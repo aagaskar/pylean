@@ -1,0 +1,24 @@
+from lean.Array import replicate, size_replicate
+from lean.Subtype import mk
+
+u: universe
+
+type Natural = {n: int | n >= 0}
+type Positive = {n: int | n > 0}
+type Even = {n: int | n % 2 == 0}
+
+type Vec[T: Type, n: Nat] = {
+    v: Array[T] | len(v) == n
+}
+
+def square(x: Nat) -> Nat:
+    return x * x
+
+def identity[T: Type[u]](x: T) -> T:
+    return x
+
+def zeros(n: Nat) -> Vec[int, n]:
+    return mk(replicate(n, 0), size_replicate())
+
+def keep_vector[T: Type](n: Nat) -> (v: Vec[T, n]) -> Vec[T, n]:
+    return identity
