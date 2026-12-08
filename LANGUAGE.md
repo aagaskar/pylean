@@ -1,90 +1,102 @@
-# PyLean language specification
+# PyLean syntax
 
-PyLean files use UTF-8, ASCII identifiers, and Python-style indentation with spaces. A `#` starts a comment. Matching parentheses, brackets, and braces allow expressions to span lines. Decimal integers are supported, including negation as a prefix operator. Imports precede definitions and definitions are elaborated in file order.
+This reference describes what changes when you write a `.pyl` file instead of a Python file. For a walkthrough of types and proofs, see [PyLean for Python programmers](GETTING_STARTED.md).
 
-## Definitions and types
+## Functions and calls
+
+PyLean uses Python-style indentation, `#` comments, and calls such as `f(x, y)`. Each function parameter has a type annotation, each function has a return annotation, and the body is a single indented `return` statement.
+
+```python
+def square(x: Nat) -> Nat:
+    return x * x
+```
+
+`Nat` means the natural numbers, starting at zero, and `int` means all integers. Use spaces for indentation. Expressions can span lines inside parentheses, brackets, and braces. Identifiers are ASCII, and integer literals are decimal.
+
+Square brackets supply arguments to a type constructor, as in `Array[int]` or `Vec[int, 3]`. Array indexing has no dedicated syntax. A definition with no parameters can be referred to by its name or written with empty parentheses, as in `zero_exists()`.
+
+## Type aliases and refinements
+
+`type Name = ...` gives a type a name. A **refinement** uses braces to add a condition to a type.
 
 ```python
 type Even = {n: int | n % 2 == 0}
-type Vec[T: Type, n: Nat] = {v: Array[T] | len(v) == n}
-
-def square(x: Nat) -> Nat:
-    return x * x
-
-def identity[T: Type](x: T) -> T:
-    return x
-
-def keep[T: Type](n: Nat) -> (v: Vec[T, n]) -> Vec[T, n]:
-    return identity
 ```
 
-- A function has annotated parameters, an explicit result annotation, and one indented `return` statement. A type alias lowers to a Lean `def` with a sort annotation, so Lean checks that its right-hand side is a type.
-- Alias declaration brackets introduce explicit binders. Function declaration brackets introduce implicit binders. A later annotation can use earlier binders.
-- `f(x, y)` and `F[X, y]` both lower to Lean application. Brackets are conventional for type constructors and explicit indices. They do not force application of Lean implicit arguments. `f()` denotes the term `f`, and a declaration with no parameters lowers to a Lean constant.
-- `{v: T | P}` lowers to a Lean subtype. `(v: T) -> U` is a dependent function type whose binder is in scope in `U`. Quantifiers and refinements also bind one variable at a time and can be nested.
-- The convenience name `int` denotes Lean `Int`, and `len(v)` denotes `Array.size v`. Local binders, imported declarations, and preceding top-level definitions can shadow these names.
-- Qualified names such as `Subtype.mk` refer to Lean declarations. A dot in a qualified name is a namespace separator. Field access and indexing have no separate syntax in this milestone.
+The part before the bar names an integer `n`. The part after the bar requires that the remainder when dividing `n` by two is zero. A value of type `Even` contains the integer and evidence that the condition holds.
 
-## Universes
+## Types that depend on values
 
-Declare named levels with annotations such as `u: universe` and `v: universe`
-before using them. Each declaration applies to the rest of the file. Lean
-generalizes each definition over the levels it uses.
+Python's `list[int]` describes what kind of elements a list contains. In PyLean you can also make a value, such as a length, part of the type.
+
+```python
+type Vec[T: Type, n: Nat] = {v: Array[T] | len(v) == n}
+
+def keep_vector(n: Nat, v: Vec[int, n]) -> Vec[int, n]:
+    return v
+
+def vector_identity(n: Nat) -> (v: Vec[int, n]) -> Vec[int, n]:
+    return keep_vector(n)
+```
+
+`Vec` takes two arguments. `T` is the element type, and `n` is a natural number. `len(v)` is the length of the array `v`. As a result, `Vec[int, 3]` requires length three and `Vec[int, 4]` requires length four. This is what makes `Vec` a **dependent type**. One of its arguments is a value.
+
+In `keep_vector`, the annotation on `v` can use `n` because `n` comes first. For example, `keep_vector(3, v)` requires a vector of length three and returns a vector of length three. The signature states that relationship for every `n`.
+
+The form `(x: T) -> U` describes a function type. The name `x` can appear in `U`. For example, `(n: Nat) -> Vec[int, n]` describes a function whose result has the length supplied as input. In `vector_identity`, the same arrow syntax says the result is itself a function, still waiting for a vector `v`.
+
+## Generic parameters and universes
+
+A function can declare type parameters in brackets before its ordinary parameters.
 
 ```python
 u: universe
 
 def identity[T: Type[u]](x: T) -> T:
     return x
-
-def sort_identity[T: Sort[u]](x: T) -> T:
-    return x
 ```
 
-`Type[u]` and `Sort[u]` lower to Lean's `Type u` and `Sort u`. A level can
-also be a nonnegative integer such as `0`. Bare `Type` is `Type[0]`.
-`Sort[0]` is `Prop`, and `Type[u]` is the successor sort of `Sort[u]`.
-Lean checks level names and universe constraints.
+Write `identity(3)` and the checker infers `T` from `3`. Function parameters declared in brackets are implicit. Type aliases such as `Vec` take their bracket arguments explicitly, as in `Vec[int, 3]`.
 
-## Propositions and proofs
+Write one universe declaration per line, such as `u: universe`, before using that name. `Type[u]` and `Sort[u]` accept a declared name or a nonnegative integer. Bare `Type` means `Type[0]`. `Sort[0]` is `Prop`, `Sort[1]` is `Type[0]`, and so on.
+
+## Claims and proofs
+
+`Prop` is the type of mathematical claims. `Proof[P]` is the type of evidence that the claim `P` holds. Use it in a parameter or return annotation.
 
 ```python
+def reuse_proof[P: Prop](p: Proof[P]) -> Proof[P]:
+    return p
+
 def reflexive(x: Nat) -> Proof[x == x]:
     return by rfl()
 
-def proof_identity[P: Prop](p: Proof[P]) -> Proof[P]:
-    return p
-
-def universal() -> Proof[forall(x: Nat, x == x)]:
+def all_reflexive() -> Proof[forall(x: Nat, x == x)]:
     return reflexive
 ```
 
-`Prop` is Lean's sort of propositions. The surface annotation `Proof[P]` expresses that the value is evidence of `P`. Its inner expression must elaborate as a proposition. An outer `Proof[...]` result lowers to a Lean `theorem`. Other result annotations lower to `def` and are interpreted by Lean. This frontend does not infer whether an arbitrary annotation denotes a proposition.
+`forall(x: T, P)` means `P` holds for every `x` of type `T`. `exists(x: T, P)` means it holds for at least one such `x`. The name `x` is available within `P`. Nest quantifiers to introduce several names.
 
-`forall(x: T, P)` and `exists(x: T, P)` lower to Lean's universal and existential quantifiers. The operator precedence below is ordered from tightest to loosest.
+Comparisons such as `==`, `!=`, and `<=` form propositions. `and`, `or`, and `not` combine or negate them. For example, `x >= 0 and x < 10` expresses two bounds on `x`. Write the two comparisons explicitly, since a chain like `0 <= x < 10` is unsupported.
 
-| Surface syntax | Lean meaning |
+From tightest to loosest, operators bind in this order:
+
+| Syntax | Meaning |
 | --- | --- |
-| Calls and bracket applications | Application |
-| `**` | Power, right associative |
+| `f(x)`, `F[X]` | Application |
+| `**` | Power, groups from the right |
 | Prefix `-` | Negation of a number |
 | `*`, `/`, `%` | Multiplication, division, remainder |
 | `+`, `-` | Addition, subtraction |
-| `==`, `!=`, `<`, `<=`, `>`, `>=` | Propositional equality, inequality, and ordering |
-| `not` | Propositional negation |
-| `and` | Conjunction |
-| `or` | Disjunction |
+| `==`, `!=`, `<`, `<=`, `>`, `>=` | Comparisons |
+| `not` | Negation of a claim |
+| `and` | Both claims hold |
+| `or` | At least one claim holds |
 
-Binary operators at the same precedence associate to the left, except for exponentiation. Chained comparisons are rejected. Use parentheses to place a dependent function type inside an operator expression. Lean determines the meaning of overloaded arithmetic through elaboration and typeclass inference. The logical operators form propositions.
+## Imports and tactic calls
 
-## Imports and tactics
+Place imports before declarations. `import lean.Mathlib` loads a library module. `from lean.Nat import add_comm` makes the declaration `Nat.add_comm` available as `add_comm`. A dotted name such as `Nat.add_comm` names a declaration in a namespace.
 
-`import lean.Mathlib` emits `import Mathlib`. Dotted module names are supported. `from lean.Nat import add_comm` binds the local spelling `add_comm` to `Nat.add_comm`, regardless of which loaded module provides the declaration. These imports are validated during `check`, including unused bindings. Local parameters can shadow imported names. Repeated identical imports are allowed, and conflicting bindings are rejected.
+`return by rfl()` uses a **tactic**, a command that constructs a proof. A return body can contain one tactic call. `rfl()`, `exact(term)`, and `apply(term)` are available by default. Use `from lean.tactics import omega, ring` to enable `omega()` and `ring()`.
 
-A return body may be a single tactic invocation, such as `return by ring()`. Built-in tactic names are `rfl()`, `exact(term)`, and `apply(term)`. `from lean.tactics import omega, ring` enables those zero-argument tactics and loads their Lean modules. The native tactics operate on Lean goals and have Lean semantics.
-
-## Checking
-
-`check` disables Lean's automatic binding of undeclared identifiers and submits the generated source to Lean. Proof placeholders `...`, `_`, `sorry`, `admit`, and `sorryAx` are rejected in PyLean. A Lean-side audit traverses the dependencies of generated definitions and explicitly bound declarations and rejects any that use `sorryAx`. Both commands load the core `Lean` module so they use the same imports. Only `check` inserts the audit.
-
-Lean diagnostics are mapped to source anchors. Precision is at the declaration header, result annotation, body, or import rather than the individual token within a generated term. Frontend syntax errors retain token locations.
+Proof and term placeholders such as `...`, `_`, `sorry`, `admit`, and `sorryAx` are rejected.

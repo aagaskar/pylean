@@ -23,7 +23,7 @@ In PyLean, `Vec[int, 3]` means an integer array of length three. Replace the lit
 
 Follow the [installation steps](README.md#install), save this as `zeros.pyl` in the project folder, and run `pylean check zeros.pyl`.
 
-```pylean
+```python
 from lean.Array import replicate, size_replicate
 from lean.Subtype import mk
 
@@ -42,9 +42,9 @@ Now change `replicate(n, 0)` to `replicate(n + 1, 0)` and run the checker again.
 
 ## Read a proof as a return value
 
-A **proposition** is a claim, such as “the array has length `n)” or “addition gives the same result in either order.” A **proof** is evidence for a particular proposition. In PyLean, `Proof[P]` is the type of evidence for the claim `P`.
+A **proposition** is a claim. For example, an array might have length `n`, or addition might give the same result in either order. A **proof** is evidence for a particular proposition. In PyLean, `Proof[P]` is the type of evidence for the claim `P`.
 
-```pylean
+```python
 from lean.Nat import add_comm
 
 def addition_commutes(a: Nat, b: Nat) -> Proof[a + b == b + a]:
@@ -55,21 +55,21 @@ For any inputs `a` and `b`, the function must return evidence for the equality w
 
 You can pass evidence into a function too. `Prop` is the type of propositions, so `P: Prop` names a claim and `p: Proof[P]` names evidence for that claim.
 
-```pylean
+```python
 def reuse_proof[P: Prop](p: Proof[P]) -> Proof[P]:
     return p
 ```
 
 A **tactic** asks Lean to build a proof. For example, `rfl()` works when both sides of an equality are the same after Lean evaluates reducible expressions. Lean checks the proof the tactic produces.
 
-```pylean
+```python
 def same_number(n: Nat) -> Proof[n == n]:
     return by rfl()
 ```
 
-Read `forall(x: Nat, P)` as “`P` holds for every natural number `x).” A proof of that claim can be used like a function that supplies evidence for any given `x`. Read `exists(x: Nat, P)` as “`P` holds for some natural number `x).” To prove existence directly, give a value and evidence that it satisfies the claim. The value is called a **witness**.
+`forall(x: Nat, P)` says that `P` holds for every natural number `x`. A proof of that claim can be used like a function that supplies evidence for any given `x`. `exists(x: Nat, P)` says that `P` holds for some natural number `x`. To prove existence directly, give a value and evidence that it satisfies the claim. The value is called a **witness**.
 
-```pylean
+```python
 from lean.Exists import intro
 
 def all_reflexive() -> Proof[forall(x: Nat, x == x)]:
@@ -87,7 +87,7 @@ The number `3` has type `Nat`. What is the type of `Nat` itself? In Lean, it is 
 
 In `Vec[T: Type, n: Nat]`, the two annotations say what you may pass in. `T` is a type at level zero, such as `int`, and `n` is a natural number. For a function that should work at any level, name the level with `u: universe` and write `Type[u]`.
 
-```pylean
+```python
 u: universe
 
 def identity[T: Type[u]](x: T) -> T:
